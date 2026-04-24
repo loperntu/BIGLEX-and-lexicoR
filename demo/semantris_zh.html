@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中文聯想詞小遊戲（Semantris 下落版）</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --text: #e5e7eb;
+      --accent: #22d3ee;
+      --good: #22c55e;
+      --bad: #ef4444;
+      --muted: #94a3b8;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 60%);
+      display: grid;
+      place-items: center;
+      padding: 14px;
+    }
+    .app {
+      width: min(980px, 100%);
+      display: grid;
+      gap: 14px;
+      grid-template-columns: 1.1fr 1fr;
+    }
+    .card {
+      background: color-mix(in oklab, var(--panel) 85%, black);
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    h1, h2 { margin: 0 0 12px; }
+    h1 { font-size: 1.15rem; }
+    h2 { font-size: 1rem; color: #cbd5e1; }
+    .stats { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid #334155;
+      color: var(--muted);
+      font-size: .88rem;
+    }
+    #clue {
+      margin: 12px 0;
+      font-size: clamp(1.4rem, 5vw, 2.2rem);
+      font-weight: 700;
+      color: var(--accent);
+    }
+    form { display: flex; gap: 8px; }
+    input, button {
+      font-size: 1rem;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0b1220;
+      color: var(--text);
+      padding: 10px 12px;
+    }
+    input { flex: 1; }
+    button { cursor: pointer; background: #082f49; }
+    .button-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    #msg { min-height: 1.4em; margin-top: 8px; color: var(--muted); }
+    #msg.good { color: var(--good); }
+    #msg.bad { color: var(--bad); }
+
+    .board-wrap {
+      position: relative;
+      height: 420px;
+      border-radius: 12px;
+      border: 1px dashed #334155;
+      background: linear-gradient(to bottom, #0b1220, #0a1020);
+      overflow: hidden;
+    }
+    .lane-guide {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(148, 163, 184, 0.12);
+    }
+    .block {
+      position: absolute;
+      min-width: 70px;
+      text-align: center;
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: #111f3a;
+      border: 1px solid #475569;
+      color: #e2e8f0;
+      font-size: 0.92rem;
+      transition: transform .2s ease;
+    }
+    .block.hit {
+      background: #14532d;
+      border-color: #22c55e;
+      transform: scale(1.06);
+    }
+    .danger { color: var(--warn); }
+    .leaderboard ol {
+      margin: 6px 0 0;
+      padding-left: 20px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+    .footer { grid-column: 1 / -1; color: var(--muted); font-size: .88rem; }
+    @media (max-width: 860px) {
+      .app { grid-template-columns: 1fr; }
+      .board-wrap { height: 360px; }
+      .block { min-width: 62px; font-size: 0.86rem; }
+      input, button { font-size: 0.95rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="card">
+      <h1>中文聯想詞小遊戲（Semantris 下落版）</h1>
+      <div class="stats">
+        <div class="badge">分數：<strong id="score">0</strong></div>
+        <div class="badge">剩餘時間：<strong id="time">90</strong> 秒</div>
+        <div class="badge">生命：<strong id="lives">3</strong></div>
+        <div class="badge">資料：<strong id="source">載入中...</strong></div>
+      </div>
+      <p>輸入和提示詞相關的聯想詞，命中會清除下落詞塊。手機上會自動使用較少欄位，玩法更接近 Semantris 的下落感。</p>
+      <div id="clue">載入詞庫中...</div>
+      <form id="play-form">
+        <input id="answer" autocomplete="off" placeholder="輸入聯想詞，例如：快樂、希望、放假..." />
+        <button type="submit">送出</button>
+      </form>
+      <div id="msg"></div>
+      <div class="button-row">
+        <button id="restart" type="button">重新開始</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>下落詞塊</h2>
+      <div id="board" class="board-wrap"></div>
+      <h2 style="margin-top:12px">排行榜（本機 localStorage）</h2>
+      <div class="leaderboard" id="leaderboard"></div>
+    </section>
+
+    <p class="footer">規則：精準命中 +20、關聯命中 +8 + 清除數量，漏到底部扣 1 生命。詞庫優先讀取 BIGLEX (`data/BL_Emotion.csv`) 自動產生。</p>
+  </main>
+
+  <script>
+    const scoreEl = document.getElementById("score");
+    const timeEl = document.getElementById("time");
+    const livesEl = document.getElementById("lives");
+    const sourceEl = document.getElementById("source");
+    const clueEl = document.getElementById("clue");
+    const boardEl = document.getElementById("board");
+    const msgEl = document.getElementById("msg");
+    const form = document.getElementById("play-form");
+    const answerInput = document.getElementById("answer");
+    const restartBtn = document.getElementById("restart");
+    const leaderboardEl = document.getElementById("leaderboard");
+
+    const FALLBACK = {
+      幸福: ["快樂", "安心", "家庭", "溫暖", "感謝"],
+      快樂: ["幸福", "開心", "笑容", "期待", "雀躍"],
+      悲傷: ["失落", "眼淚", "想念", "難過", "孤單"],
+      生氣: ["憤怒", "不滿", "火大", "衝突", "抱怨"],
+      希望: ["未來", "努力", "夢想", "相信", "前進"]
+    };
+
+    const LS_KEY = "semantris_zh_leaderboard_v2";
+    let LEXICON = {};
+    let WORDS = [];
+    let state = {};
+
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+    const normalize = s => s.trim().replace(/[\s，,。！？!?.、；;：:"'「」『』（）()]/g, "");
+
+    function parseCsvLine(line) {
+      const out = [];
+      let buf = "";
+      let inQ = false;
+      for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQ && line[i + 1] === '"') { buf += '"'; i += 1; }
+          else inQ = !inQ;
+        } else if (ch === ',' && !inQ) {
+          out.push(buf);
+          buf = "";
+        } else {
+          buf += ch;
+        }
+      }
+      out.push(buf);
+      return out;
+    }
+
+    function cleanLemma(raw) {
+      return normalize(raw.replace(/_\d+$/g, ""));
+    }
+
+    function extractTerms(field) {
+      if (!field) return [];
+      return [...new Set((field.match(/[\u4e00-\u9fffA-Za-z]{2,8}/g) || []).map(normalize))];
+    }
+
+    async function loadBiglex() {
+      try {
+        const res = await fetch("../data/BL_Emotion.csv", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const lines = text.split(/\r?\n/).filter(Boolean);
+        const header = parseCsvLine(lines[0]);
+        const idx = {};
+        ["lemma", "Polarity", "Collocates", "Similar_DSM_dependency", "Cause", "Result", "HYPO"].forEach(k => {
+          idx[k] = header.indexOf(k);
+        });
+
+        const lex = {};
+        for (let i = 1; i < lines.length; i += 1) {
+          const row = parseCsvLine(lines[i]);
+          const lemma = cleanLemma(row[idx.lemma] || "");
+          if (!lemma || lemma.length < 2) continue;
+          if (!/[\u4e00-\u9fffA-Za-z]/.test(lemma)) continue;
+          const related = [
+            ...extractTerms(row[idx.Collocates] || ""),
+            ...extractTerms(row[idx.Similar_DSM_dependency] || ""),
+            ...extractTerms(row[idx.Cause] || ""),
+            ...extractTerms(row[idx.Result] || ""),
+            ...extractTerms(row[idx.HYPO] || "")
+          ].filter(t => t !== lemma);
+          if (related.length < 3) continue;
+          if (!lex[lemma]) lex[lemma] = new Set();
+          related.forEach(t => lex[lemma].add(t));
+        }
+
+        const finalLex = {};
+        Object.entries(lex).forEach(([k, set]) => {
+          const list = [...set].filter(x => x.length >= 2).slice(0, 24);
+          if (list.length >= 3) finalLex[k] = list;
+        });
+
+        if (Object.keys(finalLex).length < 20) throw new Error("詞彙數不足");
+        LEXICON = finalLex;
+        WORDS = Object.keys(finalLex);
+        sourceEl.textContent = `BIGLEX（${WORDS.length}詞）`;
+      } catch (err) {
+        LEXICON = FALLBACK;
+        WORDS = Object.keys(FALLBACK);
+        sourceEl.textContent = "Fallback";
+        setMsg("BIGLEX 載入失敗，改用內建詞庫。建議用 http://localhost:8000 開啟。", "bad");
+      }
+    }
+
+    function laneCount() {
+      return window.innerWidth < 860 ? 4 : 6;
+    }
+
+    function setMsg(text, kind = "") {
+      msgEl.textContent = text;
+      msgEl.className = kind;
+    }
+
+    function addScore(delta) {
+      state.score = Math.max(0, state.score + delta);
+      scoreEl.textContent = String(state.score);
+    }
+
+    function drawLaneGuides() {
+      [...boardEl.querySelectorAll(".lane-guide")].forEach(n => n.remove());
+      const lanes = state.lanes;
+      const w = boardEl.clientWidth;
+      for (let i = 1; i < lanes; i += 1) {
+        const d = document.createElement("div");
+        d.className = "lane-guide";
+        d.style.left = `${Math.floor((w / lanes) * i)}px`;
+        boardEl.appendChild(d);
+      }
+    }
+
+    function chooseClue() {
+      state.clue = pick(WORDS);
+      clueEl.textContent = state.clue;
+    }
+
+    function spawnBlock(force = false) {
+      if (!force && Math.random() < 0.2) return;
+      const usedLanes = new Set(state.blocks.filter(b => b.y < 2).map(b => b.lane));
+      const lanes = [...Array(state.lanes).keys()].filter(i => !usedLanes.has(i));
+      if (!lanes.length) return;
+      state.blocks.push({
+        id: ++state.seq,
+        word: pick(WORDS),
+        lane: pick(lanes),
+        y: 0,
+        hit: false
+      });
+    }
+
+    function renderBlocks() {
+      [...boardEl.querySelectorAll(".block")].forEach(n => n.remove());
+      const w = boardEl.clientWidth;
+      const h = boardEl.clientHeight;
+      const colW = w / state.lanes;
+      const rowH = 42;
+      state.maxRows = Math.floor((h - 30) / rowH);
+
+      state.blocks.forEach(block => {
+        const d = document.createElement("div");
+        d.className = `block${block.hit ? " hit" : ""}`;
+        d.textContent = block.word;
+        d.style.left = `${Math.floor(block.lane * colW + 6)}px`;
+        d.style.top = `${Math.floor(block.y * rowH + 8)}px`;
+        d.style.width = `${Math.floor(colW - 12)}px`;
+        boardEl.appendChild(d);
+      });
+    }
+
+    function tickFall() {
+      if (state.time <= 0 || state.lives <= 0) return;
+      state.blocks.forEach(b => { b.y += 1; b.hit = false; });
+      const overflow = state.blocks.filter(b => b.y > state.maxRows);
+      if (overflow.length) {
+        state.blocks = state.blocks.filter(b => b.y <= state.maxRows);
+        state.lives -= overflow.length;
+        livesEl.textContent = String(Math.max(0, state.lives));
+        setMsg(`有 ${overflow.length} 個詞塊落地，生命 -${overflow.length}`, "bad");
+      }
+      spawnBlock();
+      renderBlocks();
+      if (state.lives <= 1) livesEl.parentElement.classList.add("danger");
+      if (state.lives <= 0) endGame("生命歸零");
+    }
+
+    function saveLeaderboard() {
+      const current = JSON.parse(localStorage.getItem(LS_KEY) || "[]");
+      current.push({
+        score: state.score,
+        date: new Date().toISOString(),
+        source: sourceEl.textContent
+      });
+      current.sort((a, b) => b.score - a.score);
+      localStorage.setItem(LS_KEY, JSON.stringify(current.slice(0, 10)));
+      renderLeaderboard();
+    }
+
+    function renderLeaderboard() {
+      const list = JSON.parse(localStorage.getItem(LS_KEY) || "[]");
+      if (!list.length) {
+        leaderboardEl.innerHTML = "<p style='color:#94a3b8'>目前還沒有紀錄，玩一場吧！</p>";
+        return;
+      }
+      const html = list.slice(0, 5).map((x, i) => {
+        const d = new Date(x.date);
+        const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        return `<li>#${i + 1} ${x.score} 分 <span style='color:#94a3b8'>(${ds}, ${x.source})</span></li>`;
+      }).join("");
+      leaderboardEl.innerHTML = `<ol>${html}</ol>`;
+    }
+
+    function submitAnswer(raw) {
+      const answer = normalize(raw);
+      if (!answer) return;
+      const related = new Set(LEXICON[state.clue] || []);
+
+      const exact = state.blocks.filter(b => b.word === answer);
+      if (exact.length) {
+        state.blocks = state.blocks.filter(b => b.word !== answer);
+        addScore(20 + exact.length);
+        setMsg(`精準命中「${answer}」！清除 ${exact.length} 個詞塊。`, "good");
+        chooseClue();
+        renderBlocks();
+        return;
+      }
+
+      if (related.has(answer) || answer === state.clue) {
+        let removed = 0;
+        state.blocks = state.blocks.filter(b => {
+          const hit = related.has(b.word) || b.word === state.clue;
+          if (hit) removed += 1;
+          return !hit;
+        });
+        addScore(8 + removed);
+        setMsg(`關聯命中！清除 ${removed} 個詞塊。`, "good");
+        chooseClue();
+        renderBlocks();
+        return;
+      }
+
+      addScore(-2);
+      setMsg("沒有命中，試試 BIGLEX 裡更接近的詞。", "bad");
+    }
+
+    function endGame(reason = "時間到") {
+      clearInterval(state.timer);
+      clearInterval(state.fallTimer);
+      answerInput.disabled = true;
+      setMsg(`${reason}！最終分數 ${state.score} 分。`, "");
+      saveLeaderboard();
+    }
+
+    function startGame() {
+      clearInterval(state.timer);
+      clearInterval(state.fallTimer);
+      livesEl.parentElement.classList.remove("danger");
+      state = {
+        score: 0,
+        time: 90,
+        lives: 3,
+        lanes: laneCount(),
+        blocks: [],
+        seq: 0,
+        maxRows: 8,
+        timer: null,
+        fallTimer: null,
+        clue: null
+      };
+      scoreEl.textContent = "0";
+      timeEl.textContent = "90";
+      livesEl.textContent = "3";
+      answerInput.disabled = false;
+      answerInput.value = "";
+
+      drawLaneGuides();
+      chooseClue();
+      for (let i = 0; i < state.lanes; i += 1) spawnBlock(true);
+      renderBlocks();
+      setMsg("開始！先輸入和提示詞關聯的詞。", "");
+
+      state.timer = setInterval(() => {
+        state.time -= 1;
+        timeEl.textContent = String(state.time);
+        if (state.time <= 0) endGame("時間到");
+      }, 1000);
+
+      state.fallTimer = setInterval(tickFall, window.innerWidth < 860 ? 850 : 700);
+      answerInput.focus();
+    }
+
+    window.addEventListener("resize", () => {
+      if (!state.lanes) return;
+      state.lanes = laneCount();
+      state.blocks.forEach(b => { b.lane = Math.min(b.lane, state.lanes - 1); });
+      drawLaneGuides();
+      renderBlocks();
+    });
+
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      if (state.time <= 0 || state.lives <= 0) return;
+      submitAnswer(answerInput.value);
+      answerInput.value = "";
+      answerInput.focus();
+    });
+
+    restartBtn.addEventListener("click", startGame);
+
+    (async function boot() {
+      await loadBiglex();
+      renderLeaderboard();
+      startGame();
+    })();
+  </script>
+</body>
+</html>
