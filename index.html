@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中文聯想詞小遊戲（Web 版）</title>
+  <style>
+    body{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:20px}
+    .wrap{max-width:980px;margin:0 auto}
+    h1{margin:0 0 8px}
+    .hint{color:#94a3b8;margin-bottom:14px}
+    iframe{width:100%;height:820px;border:1px solid #334155;border-radius:12px;background:#111827}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 16px}
+    a.btn{padding:8px 12px;border:1px solid #334155;border-radius:8px;color:#67e8f9;text-decoration:none}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>中文聯想詞小遊戲（Semantris 下落版）</h1>
+    <p class="hint">可直接在網頁玩：手機版會用下落詞塊模式，並使用 BIGLEX 產生關聯詞；分數也會記在本機排行榜。</p>
+    <div class="actions">
+      <a class="btn" href="demo/semantris_zh.html" target="_blank" rel="noopener">新分頁開啟遊戲</a>
+      <a class="btn" href="README.md" target="_blank" rel="noopener">查看說明</a>
+    </div>
+    <iframe src="demo/semantris_zh.html" title="中文聯想詞遊戲"></iframe>
+  </div>
+</body>
+</html>
